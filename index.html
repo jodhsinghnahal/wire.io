@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Protocol.io - RTOS Router</title>
+    <style>
+        body { background: #0b0e14; color: #4af6ff; font-family: 'Courier New', monospace; margin: 0; overflow: hidden; }
+        #ui-layer { position: absolute; top: 10px; left: 10px; pointer-events: none; }
+        #canvas { display: block; cursor: crosshair; }
+        .stat { margin-bottom: 5px; background: rgba(0, 255, 255, 0.1); padding: 5px; border-left: 3px solid #4af6ff; }
+    </style>
+</head>
+<body>
+    <div id="ui-layer">
+        <div class="stat">SYSTEM: RTOS KERNEL V1.0</div>
+        <div class="stat">ACTIVE PROTOCOL: I2C (SDA/SCL)</div>
+        <div id="status" class="stat">STATUS: WAITING FOR CONNECTION...</div>
+    </div>
+    <canvas id="canvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const statusEl = document.getElementById('status');
+
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        // Configuration
+        const MCU = { x: canvas.width / 2, y: canvas.height / 2, size: 60 };
+        const SENSOR = { x: canvas.width - 200, y: 150, size: 40, connected: false };
+        
+        let path = [{x: MCU.x, y: MCU.y}]; // The wire trace
+        let isDrawing = false;
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 1. Draw Grid (PCB Aesthetic)
+            ctx.strokeStyle = '#1a1f26';
+            for(let i=0; i<canvas.width; i+=40) { ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,canvas.height); ctx.stroke(); }
+            for(let i=0; i<canvas.height; i+=40) { ctx.beginPath(); ctx.moveTo(0,i); ctx.lineTo(canvas.width,i); ctx.stroke(); }
+
+            // 2. Draw MCU (The Center)
+            ctx.fillStyle = '#1e2530';
+            ctx.strokeStyle = '#4af6ff';
+            ctx.lineWidth = 3;
+            ctx.fillRect(MCU.x - MCU.size/2, MCU.y - MCU.size/2, MCU.size, MCU.size);
+            ctx.strokeRect(MCU.x - MCU.size/2, MCU.y - MCU.size/2, MCU.size, MCU.size);
+            ctx.fillStyle = '#4af6ff';
+            ctx.fillText("RTOS CORE", MCU.x - 25, MCU.y + 5);
+
+            // 3. Draw Target Sensor
+            ctx.strokeStyle = SENSOR.connected ? '#39ff14' : '#ff3131';
+            ctx.strokeRect(SENSOR.x - SENSOR.size/2, SENSOR.y - SENSOR.size/2, SENSOR.size, SENSOR.size);
+            ctx.fillText("SENSOR_01", SENSOR.x - 25, SENSOR.y - 30);
+
+            // 4. Draw the Trace (The Player's Wire)
+            ctx.beginPath();
+            ctx.strokeStyle = '#ff9f1c';
+            ctx.lineWidth = 4;
+            ctx.setLineDash([]);
+            path.forEach((point, i) => {
+                if(i === 0) ctx.moveTo(point.x, point.y);
+                else ctx.lineTo(point.x, point.y);
+            });
+            ctx.stroke();
+
+            requestAnimationFrame(draw);
+        }
+
+        canvas.addEventListener('mousedown', (e) => {
+            isDrawing = true;
+            path = [{x: MCU.x, y: MCU.y}]; // Start from MCU
+            SENSOR.connected = false;
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            if (!isDrawing) return;
+
+            const lastPoint = path[path.length - 1];
+            const newX = e.clientX;
+            const newY = e.clientY;
+
+            // Logic: Enforce 90-degree "PCB Routing"
+            if (Math.abs(newX - lastPoint.x) > Math.abs(newY - lastPoint.y)) {
+                path.push({ x: newX, y: lastPoint.y });
+            } else {
+                path.push({ x: lastPoint.x, y: newY });
+            }
+
+            // Check for connection to Sensor
+            const dist = Math.hypot(newX - SENSOR.x, newY - SENSOR.y);
+            if (dist < SENSOR.size) {
+                isDrawing = false;
+                SENSOR.connected = true;
+                completeHandshake();
+            }
+        });
+
+        function completeHandshake() {
+            statusEl.innerText = "STATUS: HANDSHAKE SUCCESS! (SYN-ACK)";
+            statusEl.style.color = "#39ff14";
+            // In a real game, this is where you'd send the 'path' array to the server via WebSocket
+        }
+
+        draw();
+    </script>
+</body>
+</html>
